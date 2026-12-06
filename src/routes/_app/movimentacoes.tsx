@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { downloadCSV, fmtDate, fmtDateTime, fmtEUR } from "@/lib/finance";
+import { accountCurrency, downloadCSV, fmtCurrency, fmtDate, fmtDateTime } from "@/lib/finance";
 import { TX_STATUS, TX_TYPES, type Transaction } from "@/lib/schema";
 import { ReceiptPreview } from "@/components/app/ReceiptField";
 
@@ -55,6 +55,7 @@ function List() {
   const catName = (id: string) => d.categories.find((c) => c.CategoryId === id)?.Name ?? "—";
   const subName = (id: string) => d.subcategories.find((c) => c.SubcategoryId === id)?.Name ?? "—";
   const accName = (id: string) => d.accounts.find((a) => a.AccountId === id)?.Name ?? "—";
+  const currency = (id: string) => accountCurrency(d.accounts.find((a) => a.AccountId === id));
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
   const reset = (fn: (v: string) => void) => (v: string) => { fn(v); setPage(0); };
@@ -62,8 +63,8 @@ function List() {
 
   function exportCSV() {
     downloadCSV("movimentacoes.csv", [
-      ["ID", "Data", "Descrição", "Tipo", "Categoria", "Subcategoria", "Conta", "Valor", "Status", "Vencimento", "Natureza", "Observações"],
-      ...rows.map((t) => [t.TransactionId, fmtDate(t.TransactionDate), t.Description, t.Type, catName(t.CategoryId), subName(t.SubcategoryId), accName(t.AccountId), t.Amount.toFixed(2).replace(".", ","), t.Status, fmtDate(t.DueDate), t.Nature, t.Notes]),
+      ["ID", "Data", "Descrição", "Tipo", "Categoria", "Subcategoria", "Conta", "Moeda", "Valor", "Status", "Vencimento", "Natureza", "Observações"],
+      ...rows.map((t) => [t.TransactionId, fmtDate(t.TransactionDate), t.Description, t.Type, catName(t.CategoryId), subName(t.SubcategoryId), accName(t.AccountId), currency(t.AccountId), t.Amount.toFixed(2).replace(".", ","), t.Status, fmtDate(t.DueDate), t.Nature, t.Notes]),
     ]);
   }
 
@@ -77,7 +78,7 @@ function List() {
           <Input type="date" value={to} onChange={(e) => reset(setTo)(e.target.value)} aria-label="Até" />
           <Select value={type} onValueChange={reset(setType)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Todos os tipos</SelectItem>{TX_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select>
           <Select value={status} onValueChange={reset(setStatus)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Todos os estados</SelectItem>{TX_STATUS.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select>
-          <Select value={account} onValueChange={reset(setAccount)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Todas as contas</SelectItem>{d.accounts.map((a) => <SelectItem key={a.AccountId} value={a.AccountId}>{a.Name}</SelectItem>)}</SelectContent></Select>
+          <Select value={account} onValueChange={reset(setAccount)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Todas as contas</SelectItem>{d.accounts.map((a) => <SelectItem key={a.AccountId} value={a.AccountId}>{a.Name} ({accountCurrency(a)})</SelectItem>)}</SelectContent></Select>
           <Select value={category} onValueChange={(v) => { reset(setCategory)(v); setSub("all"); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Todas as categorias</SelectItem>{d.categories.map((c) => <SelectItem key={c.CategoryId} value={c.CategoryId}>{c.Name} ({c.Type})</SelectItem>)}</SelectContent></Select>
           {category !== "all" && <Select value={sub} onValueChange={reset(setSub)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Todas as subcategorias</SelectItem>{d.subcategories.filter((s) => s.CategoryId === category).map((s) => <SelectItem key={s.SubcategoryId} value={s.SubcategoryId}>{s.Name}</SelectItem>)}</SelectContent></Select>}
         </div>
@@ -99,7 +100,7 @@ function List() {
                 <TableCell className="hidden lg:table-cell">{catName(t.CategoryId)}</TableCell>
                 <TableCell className="hidden xl:table-cell">{subName(t.SubcategoryId)}</TableCell>
                 <TableCell className="hidden md:table-cell">{accName(t.AccountId)}</TableCell>
-                <TableCell className="text-right"><Amount type={t.Type} value={t.Amount} fmt={fmtEUR} /></TableCell>
+                <TableCell className="text-right"><Amount type={t.Type} value={t.Amount} fmt={(v) => fmtCurrency(v, currency(t.AccountId))} /></TableCell>
                 <TableCell><StatusBadge s={t.Status} /></TableCell>
                 <TableCell className="whitespace-nowrap text-right">
                   <Button size="icon" variant="ghost" onClick={() => setView(t)} aria-label="Ver"><Eye className="h-4 w-4" /></Button>
@@ -130,7 +131,7 @@ function List() {
       <Dialog open={!!view} onOpenChange={(o) => !o && setView(null)}>
         <DialogContent><DialogHeader><DialogTitle>{view?.Description}</DialogTitle></DialogHeader>
           {view && <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-            {[["ID", view.TransactionId], ["Tipo", view.Type], ["Valor", fmtEUR(view.Amount)], ["Status", view.Status], ["Data", fmtDate(view.TransactionDate)], ["Vencimento", fmtDate(view.DueDate)], ["Categoria", catName(view.CategoryId)], ["Subcategoria", subName(view.SubcategoryId)], ["Conta", accName(view.AccountId)], ["Método", view.PaymentMethod || "—"], ["Natureza", view.Nature], ["Recorrência", view.Recurrence], ["Criado", fmtDateTime(view.CreatedAt)], ["Atualizado", fmtDateTime(view.UpdatedAt)], ["Observações", view.Notes || "—"]].map(([k, v]) => <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="break-words">{v}</dd></div>)}
+            {[["ID", view.TransactionId], ["Tipo", view.Type], ["Valor", fmtCurrency(view.Amount, currency(view.AccountId))], ["Status", view.Status], ["Data", fmtDate(view.TransactionDate)], ["Vencimento", fmtDate(view.DueDate)], ["Categoria", catName(view.CategoryId)], ["Subcategoria", subName(view.SubcategoryId)], ["Conta", accName(view.AccountId)], ["Método", view.PaymentMethod || "—"], ["Natureza", view.Nature], ["Recorrência", view.Recurrence], ["Criado", fmtDateTime(view.CreatedAt)], ["Atualizado", fmtDateTime(view.UpdatedAt)], ["Observações", view.Notes || "—"]].map(([k, v]) => <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="break-words">{v}</dd></div>)}
             {view.Attachment && <div className="col-span-2"><dt className="text-xs text-muted-foreground">Foto da despesa</dt><dd><ReceiptPreview path={view.Attachment} /></dd></div>}
           </dl>}
         </DialogContent>

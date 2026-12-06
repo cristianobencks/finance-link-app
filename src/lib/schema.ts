@@ -30,6 +30,7 @@ export const TX_STATUS = ["Pendente", "Pago", "Recebido", "Cancelado"] as const;
 export const NATURES = ["Fixa", "Variável", "Pontual"] as const;
 export const RECURRENCES = ["Não recorrente", "Semanal", "Mensal", "Anual"] as const;
 export const ACCOUNT_TYPES = ["Conta bancária", "Dinheiro", "Cartão de débito", "Cartão de crédito", "Outra"] as const;
+export const ACCOUNT_CURRENCIES = ["EUR", "BRL"] as const;
 export const PAYMENT_METHODS = ["Transferência bancária", "Transferência internacional", "MB Way", "Multibanco", "Cartão", "Numerário", "Débito direto", "Outro"] as const;
 
 /** Payment methods are user-managed, stored in Settings as PaymentMethods (one per line); falls back to defaults. */
@@ -37,6 +38,17 @@ export function paymentMethods(settings: Record<string, string> | undefined): st
   const v = settings?.["PaymentMethods"];
   if (v === undefined) return [...PAYMENT_METHODS];
   return v.split("\n").map((x) => x.trim()).filter(Boolean);
+}
+
+/** Move one method without renaming it or mutating the original list. */
+export function movePaymentMethod(list: string[], index: number, direction: -1 | 1): string[] {
+  const next = [...list];
+  const target = index + direction;
+  if (index < 0 || index >= list.length || target < 0 || target >= list.length) return next;
+  const value = next[index];
+  const other = next[target];
+  if (value !== undefined && other !== undefined) { next[index] = other; next[target] = value; }
+  return next;
 }
 
 export type Transaction = {

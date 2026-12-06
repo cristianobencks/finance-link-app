@@ -59,7 +59,7 @@ async function handle(updateId: number, chatId: number, text: string, file?: TgF
   const t = await import("@/lib/telegram.server");
   const p = await import("@/lib/telegram");
   const s = await import("@/lib/sheets.server");
-  const { fmtEUR, todayLisbon } = await import("@/lib/finance");
+  const { canRecordAccount, fmtEUR, todayLisbon } = await import("@/lib/finance");
   const master = s.masterSpreadsheetId();
   const settings = await s.readTable(master, "Settings");
   const get = (k: string) => settings.rows.find((r) => r.obj.SettingKey === k)?.obj.SettingValue ?? "";
@@ -98,8 +98,8 @@ async function handle(updateId: number, chatId: number, text: string, file?: TgF
   if (!sid) return t.reply(chatId, "⚠️ A sua folha ainda não existe. Entre uma vez no EvoluaX e tente de novo.");
   const all = await s.readAll(sid);
   const active = (v?: string) => !v || v.toUpperCase() === "TRUE";
-  const account = all.Accounts.rows.map((r) => r.obj).find((a) => active(a.Active));
-  if (!account) return t.reply(chatId, "⚠️ Ainda não tem contas. Crie uma conta no EvoluaX primeiro.");
+  const account = all.Accounts.rows.map((r) => r.obj).find(canRecordAccount);
+  if (!account) return t.reply(chatId, "⚠️ Crie uma conta EUR ativa no EvoluaX primeiro. As outras moedas servem apenas para identificação nesta fase.");
   const cat = p.guessCategory(
     exp.description,
     all.Categories.rows.map((r) => r.obj).filter((c) => active(c.Active)) as never,
@@ -128,7 +128,7 @@ async function handleFile(updateId: number, chatId: number, userId: string, capt
   const t = await import("@/lib/telegram.server");
   const s = await import("@/lib/sheets.server");
   const ai = await import("@/lib/receipt-ai.server");
-  const { fmtEUR, fmtDate, todayLisbon } = await import("@/lib/finance");
+  const { canRecordAccount, fmtEUR, fmtDate, todayLisbon } = await import("@/lib/finance");
   if (!/^(image\/|application\/pdf$)/.test(file.mime)) return t.reply(chatId, "📎 Envie uma foto ou um PDF do talão/fatura.");
   if (file.size > 8 * 1024 * 1024) return t.reply(chatId, "⚠️ Ficheiro demasiado grande (máx. 8 MB).");
   const isOwner = get("OwnerUserId") === userId;
@@ -142,8 +142,8 @@ async function handleFile(updateId: number, chatId: number, userId: string, capt
     throw e;
   }
   const active = (v?: string) => !v || v.toUpperCase() === "TRUE";
-  const account = all.Accounts.rows.map((r) => r.obj).find((a) => active(a.Active));
-  if (!account) return t.reply(chatId, "⚠️ Ainda não tem contas. Crie uma conta no EvoluaX primeiro.");
+  const account = all.Accounts.rows.map((r) => r.obj).find(canRecordAccount);
+  if (!account) return t.reply(chatId, "⚠️ Crie uma conta EUR ativa no EvoluaX primeiro. As outras moedas servem apenas para identificação nesta fase.");
   const cats = all.Categories.rows.map((r) => r.obj).filter((c) => active(c.Active) && (c.Type ?? "Despesa") === "Despesa").map((c) => ({ id: c.CategoryId!, name: c.Name! }));
   const subs = all.Subcategories.rows.map((r) => r.obj).filter((c) => active(c.Active)).map((c) => ({ id: c.SubcategoryId!, name: c.Name!, categoryId: c.CategoryId! }));
   let data;

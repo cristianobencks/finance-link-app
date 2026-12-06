@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { TX_TYPES, TX_STATUS, NATURES, RECURRENCES, ACCOUNT_TYPES, type FinanceData } from "./schema";
+import { TX_TYPES, TX_STATUS, NATURES, RECURRENCES, ACCOUNT_TYPES, ACCOUNT_CURRENCIES, type FinanceData } from "./schema";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string; code: number };
 
@@ -160,6 +160,7 @@ export const saveTransaction = createServerFn({ method: "POST" })
       const s = await import("./sheets.server");
       if (data.Type === "Receita" && data.Status === "Pago") throw new s.SheetsError("Uma receita não pode estar 'Pago'.", 400);
       if (data.Type === "Despesa" && data.Status === "Recebido") throw new s.SheetsError("Uma despesa não pode estar 'Recebido'.", 400);
+      await (await import("./account-currency.server")).assertEuroAccounts(sid, [data.AccountId]);
       const { expectedUpdatedAt, confirmedDuplicateIds, ...row } = data;
       if (data.Type === "Despesa" && data.Status !== "Cancelado") {
         const { duplicateExpenses, expenseFromRow } = await import("./finance");
@@ -197,6 +198,7 @@ export const saveTransfer = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) =>
     guarded(context as Ctx, async (sid, isOwner) => {
       const s = await import("./sheets.server");
+      await (await import("./account-currency.server")).assertEuroAccounts(sid, [data.FromAccountId, data.ToAccountId]);
       const base = {
         Type: "Transferência", Description: data.Description, Amount: data.Amount, TransactionDate: data.TransactionDate,
         DueDate: "", CategoryId: "", SubcategoryId: "", PaymentMethod: "Transferência bancária", Nature: "Pontual",
@@ -250,10 +252,13 @@ export const saveAccount = createServerFn({ method: "POST" })
     z.object({
       AccountId: id, Name: z.string().trim().min(1).max(60), AccountType: z.enum(ACCOUNT_TYPES),
       Institution: z.string().max(60), OpeningBalance: z.number().min(-1e9).max(1e9), OpeningDate: isoDate,
-      Currency: z.string().length(3), Active: z.boolean(),
+      Currency: z.enum(ACCOUNT_CURRENCIES), Active: z.boolean(),
     }).parse(d),
   )
-  .handler(async ({ data, context }) => guarded(context as Ctx, async (sid, isOwner) => (await import("./sheets.server")).upsert(sid, "Accounts", data)));
+  .handler(async ({ data, context }) => guarded(context as Ctx, async (sid) => {
+    await (await import("./account-currency.server")).assertCurrencyChange(sid, data.AccountId, data.Currency);
+    return (await import("./sheets.server")).upsert(sid, "Accounts", data);
+  }));
 
 export const saveBudget = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

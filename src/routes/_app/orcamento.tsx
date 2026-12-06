@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { demo } from "@/lib/demo";
 import { useState } from "react";
 import { Plus, Trash2, Pencil } from "lucide-react";
-import { useFinance, useMutate } from "@/hooks/use-finance";
+import { useEuroFinance, useMutate } from "@/hooks/use-finance";
 import { deleteBudget, saveBudget } from "@/lib/finance.functions";
 import { PageHeader, Panel, Empty } from "@/components/app/ui";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_app/orcamento")({
 });
 
 function Budgets() {
-  const d = useFinance();
+  const d = useEuroFinance();
   const save = useMutate(useServerFn(saveBudget), demo.saveBudget);
   const del = useMutate(useServerFn(deleteBudget), demo.deleteBudget);
   const [month, setMonth] = useState(ym(todayLisbon()));
@@ -50,6 +50,7 @@ function Budgets() {
         <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="w-44 bg-card" />
         <Button onClick={() => setDraft({ CategoryId: "", BudgetAmount: "", Notes: "", YearMonth: month })}><Plus className="h-4 w-4" />Novo limite</Button>
       </>} />
+      {d.hasOtherCurrencies && <p className="mb-4 rounded-xl border bg-muted p-3 text-sm text-muted-foreground">Apenas contas EUR entram nestes totais. As outras moedas servem para identificação, sem conversão.</p>}
       {list.length === 0 ? <Empty>Sem orçamentos definidos para {fmtMonth(month)}.</Empty> : (
         <div className="grid gap-4 md:grid-cols-2">
           {list.map((b) => {

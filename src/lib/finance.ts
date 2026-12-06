@@ -1,5 +1,29 @@
 import type { Account, Budget, Transaction } from "./schema";
 
+type CurrencyAccount = { AccountId?: string; Currency?: string; Active?: boolean | string };
+export const accountCurrency = (account?: Pick<CurrencyAccount, "Currency">) => account?.Currency?.trim().toUpperCase() || "EUR";
+export const isEuroAccount = (account?: CurrencyAccount) => !!account && accountCurrency(account) === "EUR";
+export const canRecordAccount = (account?: CurrencyAccount) => isEuroAccount(account) &&
+  (account?.Active === undefined || account.Active === "" || account.Active === true || String(account.Active).toUpperCase() === "TRUE");
+
+/** Shared boundary for every euro-only aggregate; unidentified accounts are excluded. */
+export function euroFinanceData<T extends { accounts: Account[]; transactions: Transaction[] }>(data: T) {
+  const accounts = data.accounts.filter(isEuroAccount);
+  const ids = new Set(accounts.map((a) => a.AccountId));
+  return { ...data, accounts, transactions: data.transactions.filter((t) => ids.has(t.AccountId)),
+    hasOtherCurrencies: data.accounts.some((a) => !isEuroAccount(a)) };
+}
+
+/** Currency changes cannot reinterpret existing transaction amounts. */
+export function canChangeAccountCurrency(account: CurrencyAccount | undefined, next: string, transactions: { AccountId: string }[]) {
+  return !account || accountCurrency(account) === next || !transactions.some((t) => t.AccountId === account.AccountId);
+}
+
+export const fmtCurrency = (n: number, currency: string) => {
+  try { return new Intl.NumberFormat("pt-PT", { style: "currency", currency, currencyDisplay: "code" }).format(n); }
+  catch { return `${n.toFixed(2).replace(".", ",")} ${currency}`; }
+};
+
 /** A movement is settled (counts toward balances/totals) only when Pago or Recebido. */
 export const isSettled = (t: Transaction) => t.Status === "Pago" || t.Status === "Recebido";
 export const ym = (date: string) => date.slice(0, 7);

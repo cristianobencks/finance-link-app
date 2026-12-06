@@ -1,5 +1,6 @@
 // Demo mode: fictitious data kept only in memory. Never touches Google Sheets.
-import { seedRows, type FinanceData, type Transaction } from "./schema";
+import { ACCOUNT_CURRENCIES, seedRows, type FinanceData, type Transaction } from "./schema";
+import { accountCurrency, canChangeAccountCurrency, canRecordAccount } from "./finance";
 
 const KEY = "mcf-demo";
 export const isDemo = () => typeof window !== "undefined" && sessionStorage.getItem(KEY) === "1";
@@ -64,8 +65,12 @@ const ok = { ok: true as const };
 
 /** Demo handlers, same input shape as the server functions. */
 export const demo = {
-  saveTransaction: async ({ data }: { data: Row }) => { upsert(S().transactions, "TransactionId", { ...data, TransferGroupId: "" }); return ok; },
+  saveTransaction: async ({ data }: { data: Row }) => {
+    if (!canRecordAccount(S().accounts.find((a) => a.AccountId === data.AccountId))) return { ok: false, error: "Escolha uma conta EUR ativa." };
+    upsert(S().transactions, "TransactionId", { ...data, TransferGroupId: "" }); return ok;
+  },
   saveTransfer: async ({ data }: { data: Row }) => {
+    if (![data.FromAccountId, data.ToAccountId].every((id) => canRecordAccount(S().accounts.find((a) => a.AccountId === id)))) return { ok: false, error: "Escolha contas EUR ativas para origem e destino." };
     const g = data.TransferGroupId as string;
     const st = (leg: string) => (data.Status === "Efetuada" ? leg : (data.Status as string));
     const base = { Type: "Transferência", Description: data.Description, Amount: data.Amount, TransactionDate: data.TransactionDate, DueDate: "", CategoryId: "", SubcategoryId: "", PaymentMethod: "Transferência bancária", Nature: "Pontual", Recurrence: "Não recorrente", Notes: data.Notes, TransferGroupId: g };
@@ -81,7 +86,12 @@ export const demo = {
   saveCategory: async ({ data }: { data: Row }) => { upsert(S().categories, "CategoryId", data); return ok; },
   saveSubcategory: async ({ data }: { data: Row }) => { upsert(S().subcategories, "SubcategoryId", data); return ok; },
   saveSetting: async ({ data }: { data: Row }) => { S().settings[data.SettingKey] = data.SettingValue; return ok; },
-  saveAccount: async ({ data }: { data: Row }) => { upsert(S().accounts, "AccountId", data); return ok; },
+  saveAccount: async ({ data }: { data: Row }) => {
+    const currency = accountCurrency(data);
+    if (!ACCOUNT_CURRENCIES.some((c) => c === currency)) return { ok: false, error: "Escolha EUR ou BRL." };
+    if (!canChangeAccountCurrency(S().accounts.find((a) => a.AccountId === data.AccountId), currency, S().transactions)) return { ok: false, error: "Esta conta já tem movimentações. Crie uma conta separada na moeda pretendida." };
+    upsert(S().accounts, "AccountId", { ...data, Currency: currency }); return ok;
+  },
   saveBudget: async ({ data }: { data: Row }) => { upsert(S().budgets, "BudgetId", data); return ok; },
   deleteBudget: async ({ data }: { data: Row }) => { const s = S(); s.budgets = s.budgets.filter((b) => b.BudgetId !== data.BudgetId); return ok; },
 };

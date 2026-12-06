@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { paymentMethods, RECURRENCES, type Transaction } from "@/lib/schema";
-import { duplicateExpenses, type ExpenseCandidate, fmtDate, fmtEUR, newId, todayLisbon } from "@/lib/finance";
+import { accountCurrency, canRecordAccount, duplicateExpenses, type ExpenseCandidate, fmtDate, fmtEUR, newId, todayLisbon } from "@/lib/finance";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/nova")({
@@ -57,6 +57,7 @@ function NewTx() {
   const editing = d?.transactions.find((t) => t.TransactionId === id && t.Type !== "Transferência");
   if (!d) return null;
   if (id && !editing) return <p className="text-sm text-muted-foreground">Movimentação não encontrada.</p>;
+  if (editing && !canRecordAccount(d.accounts.find((a) => a.AccountId === editing.AccountId))) return <p className="text-sm text-muted-foreground">Esta movimentação está numa conta não disponível para registos. Pode consultá-la em Movimentações; nesta fase só é possível gravar em contas EUR ativas.</p>;
   return <TxForm key={id ?? "new"} editing={editing} d={d} />;
 }
 
@@ -86,7 +87,7 @@ function TxForm({ editing, d }: { editing: Transaction | undefined; d: NonNullab
 
   const cats = useMemo(() => d.categories.filter((c) => c.Type === kind && (c.Active || c.CategoryId === f.CategoryId)).sort((a, b) => a.Name.localeCompare(b.Name)), [d, kind, f.CategoryId]);
   const subs = d.subcategories.filter((s) => s.CategoryId === f.CategoryId && (s.Active || s.SubcategoryId === f.SubcategoryId));
-  const accounts = d.accounts.filter((a) => a.Active || a.AccountId === f.AccountId);
+  const accounts = d.accounts.filter(canRecordAccount);
   const statuses = kind === "Receita" ? ["Recebido", "Pendente", "Cancelado"] : kind === "Despesa" ? ["Pago", "Pendente", "Cancelado"] : ["Efetuada", "Pendente", "Cancelado"];
   const pending = tx.pending || tr.pending || checking;
 
@@ -103,9 +104,9 @@ function TxForm({ editing, d }: { editing: Transaction | undefined; d: NonNullab
     if (!f.Description.trim()) err.Description = "Indique uma descrição.";
     if (!Number.isFinite(amount) || amount <= 0) err.Amount = "O valor deve ser superior a zero.";
     if (!f.TransactionDate) err.TransactionDate = "Indique a data.";
-    if (!f.AccountId) err.AccountId = "Escolha uma conta.";
+    if (!canRecordAccount(d.accounts.find((a) => a.AccountId === f.AccountId))) err.AccountId = "Escolha uma conta EUR ativa.";
     if (kind === "Transferência") {
-      if (!f.ToAccountId) err.ToAccountId = "Escolha a conta de destino.";
+      if (!canRecordAccount(d.accounts.find((a) => a.AccountId === f.ToAccountId))) err.ToAccountId = "Escolha uma conta EUR ativa de destino.";
       else if (f.ToAccountId === f.AccountId) err.ToAccountId = "A conta de destino deve ser diferente.";
     } else if (!f.CategoryId) err.CategoryId = "Escolha uma categoria.";
     setErrors(err);
@@ -143,6 +144,7 @@ function TxForm({ editing, d }: { editing: Transaction | undefined; d: NonNullab
       <PageHeader title={editing ? "Editar movimentação" : "Nova movimentação"} subtitle={editing ? `ID ${editing.TransactionId}` : "Os dados são gravados diretamente no Google Sheets."} />
       <form onSubmit={submit} className="max-w-3xl">
         <Panel>
+          {d.accounts.some((a) => accountCurrency(a) !== "EUR") && <p className="mb-4 text-sm text-muted-foreground">Apenas contas EUR ativas podem receber movimentações. BRL serve apenas para identificação nesta fase.</p>}
           {!editing && (
             <div className="mb-6 inline-flex rounded-xl bg-muted p-1">
               {(["Despesa", "Receita", "Transferência"] as Kind[]).map((k) => (
@@ -171,18 +173,18 @@ function TxForm({ editing, d }: { editing: Transaction | undefined; d: NonNullab
               </>
             )}
             <Field label={kind === "Transferência" ? "Conta de origem *" : "Conta *"} error={errors.AccountId}>
-              <Select value={f.AccountId} onValueChange={set("AccountId")}><SelectTrigger><SelectValue placeholder={accounts.length ? "Escolher" : "Crie primeiro uma conta"} /></SelectTrigger><SelectContent>{accounts.map((a) => <SelectItem key={a.AccountId} value={a.AccountId}>{a.Name}</SelectItem>)}</SelectContent></Select>
+              <Select value={f.AccountId} onValueChange={set("AccountId")}><SelectTrigger aria-label={kind === "Transferência" ? "Conta de origem" : "Conta"}><SelectValue placeholder={accounts.length ? "Escolher" : "Crie primeiro uma conta EUR ativa"} /></SelectTrigger><SelectContent>{accounts.map((a) => <SelectItem key={a.AccountId} value={a.AccountId}>{a.Name} (EUR)</SelectItem>)}</SelectContent></Select>
             </Field>
             {kind === "Transferência" ? (
               <>
                 <Field label="Conta de destino *" error={errors.ToAccountId}>
-                  <Select value={f.ToAccountId} onValueChange={set("ToAccountId")}><SelectTrigger><SelectValue placeholder="Escolher" /></SelectTrigger><SelectContent>{accounts.map((a) => <SelectItem key={a.AccountId} value={a.AccountId}>{a.Name}</SelectItem>)}</SelectContent></Select>
+                  <Select value={f.ToAccountId} onValueChange={set("ToAccountId")}><SelectTrigger aria-label="Conta de destino"><SelectValue placeholder="Escolher" /></SelectTrigger><SelectContent>{accounts.map((a) => <SelectItem key={a.AccountId} value={a.AccountId}>{a.Name} (EUR)</SelectItem>)}</SelectContent></Select>
                 </Field>
                 <Field label="Status"><Select value={f.Status} onValueChange={set("Status")}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{statuses.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></Field>
               </>
             ) : (
               <>
-                <Field label={kind === "Receita" ? "Método de recebimento" : "Método de pagamento"}><Select value={f.PaymentMethod} onValueChange={set("PaymentMethod")}><SelectTrigger><SelectValue placeholder="Escolher" /></SelectTrigger><SelectContent>{[...new Set([...paymentMethods(d.settings), ...(f.PaymentMethod ? [f.PaymentMethod] : [])])].map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent></Select></Field>
+                <Field label={kind === "Receita" ? "Método de recebimento" : "Método de pagamento"}><Select value={f.PaymentMethod} onValueChange={set("PaymentMethod")}><SelectTrigger aria-label={kind === "Receita" ? "Método de recebimento" : "Método de pagamento"}><SelectValue placeholder="Escolher" /></SelectTrigger><SelectContent>{[...new Set([...paymentMethods(d.settings), ...(f.PaymentMethod ? [f.PaymentMethod] : [])])].map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent></Select></Field>
                 <Field label="Recorrência"><Select value={f.Recurrence} onValueChange={set("Recurrence")}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{RECURRENCES.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent></Select></Field>
               </>
             )}

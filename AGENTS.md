@@ -10,6 +10,8 @@
 <!-- LOVABLE:END -->
 
 ## Architecture rules
+- Account currency eligibility and EUR aggregate scoping share helpers in finance.ts; account-currency.server.ts rechecks Sheet account eligibility and currency changes on writes, including Telegram drafts. Why: metadata-only foreign currencies must not mix into EUR totals or reinterpret existing transactions.
+- Payment method ordering is the line order of Settings.PaymentMethods, using movePaymentMethod in schema.ts. Why: preserve one per-user source for both management and form option order.
 - Duplicate expense checks share the same-date/same-cent rule in finance.ts; web saves recheck the caller's sheet and Telegram confirmations keep expiring, chat/user-bound drafts in that sheet's Settings with stable transaction IDs. Why: require explicit consent without a parallel financial store or retry duplicates.
 - Dashboard market quotes use independent, public read-only server fetches with short-lived memory caching; never write them to Sheets or include them in finance totals. Why: informational prices must not slow or alter personal financial data.
 - Google Sheets (via the Lovable connector gateway, server-only in `src/lib/sheets.server.ts`) is the single source of truth for financial data; Lovable Cloud is used only for sign-in. Why: user requirement — no parallel finance database.

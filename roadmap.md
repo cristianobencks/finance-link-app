@@ -1,4 +1,7 @@
 # Roadmap
+- [x] Moeda por conta (EUR/BRL para identificação), proteção dos totais e gravações
+- [x] Ordenação dos métodos de pagamento com gravação automática
+- [x] Testes e verificação visual dos dois ajustes (demonstração; sem gravações financeiras reais)
 - [x] Foto da despesa em Nova movimentação
 - [x] Botão de entrada com Microsoft
 - [x] Botão de entrada com Apple

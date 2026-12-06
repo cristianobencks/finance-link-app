@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Download } from "lucide-react";
-import { useFinance } from "@/hooks/use-finance";
+import { useEuroFinance } from "@/hooks/use-finance";
 import { PageHeader, Panel, Empty, StatusBadge } from "@/components/app/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/_app/relatorios")({
 });
 
 function Reports() {
-  const d = useFinance();
+  const d = useEuroFinance();
   const today = todayLisbon();
   const [to, setTo] = useState(ym(today));
   const [span, setSpan] = useState("12");
@@ -65,6 +65,7 @@ function Reports() {
   return (
     <>
       <PageHeader title="Relatórios" subtitle={`${fmtMonth(months[0] ?? to)} – ${fmtMonth(to)}`} actions={<Button variant="outline" onClick={exportCSV}><Download className="h-4 w-4" />Exportar CSV</Button>} />
+      {d.hasOtherCurrencies && <p className="mb-4 rounded-xl border bg-muted p-3 text-sm text-muted-foreground">Apenas contas EUR entram nestes totais. As outras moedas servem para identificação, sem conversão.</p>}
       <div className="mb-6 flex flex-wrap gap-2">
         <Input type="month" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} className="w-44 bg-card" />
         <Select value={span} onValueChange={setSpan}><SelectTrigger className="w-36 bg-card"><SelectValue /></SelectTrigger><SelectContent>{["3", "6", "12", "24"].map((s) => <SelectItem key={s} value={s}>Últimos {s} meses</SelectItem>)}</SelectContent></Select>

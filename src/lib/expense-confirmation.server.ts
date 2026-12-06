@@ -2,6 +2,7 @@ import { duplicateExpenses, expenseFromRow, fmtDate, fmtEUR } from "./finance";
 import type { ExpenseCandidate } from "./finance";
 import * as s from "./sheets.server";
 import * as t from "./telegram.server";
+import { assertEuroAccounts } from "./account-currency.server";
 
 type Draft = ExpenseCandidate & Record<string, string | number>;
 const escape = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -30,6 +31,11 @@ export async function confirmTelegramExpense(sid: string, chatId: number, userId
     await s.deleteWhere(sid, "Settings", "SettingKey", [key]);
     await t.reply(chatId, cancel ? "Cancelado. A despesa não foi registada." : "Confirmação expirada. Reenvie a despesa.");
     return;
+  }
+  try { await assertEuroAccounts(sid, [String(draft.tx["AccountId"] ?? "")]); }
+  catch (e) {
+    if (e instanceof s.SheetsError) { await t.reply(chatId, `${e.message} Nada foi registado.`); return; }
+    throw e;
   }
   await s.upsert(sid, "Transactions", draft.tx);
   if (isOwner && draft.tx.Status === "Pendente") {

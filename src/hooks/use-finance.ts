@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { getFinanceData } from "@/lib/finance.functions";
 import { isDemo, demoData } from "@/lib/demo";
+import { euroFinanceData } from "@/lib/finance";
 
 export const FINANCE_KEY = ["finance"];
 
@@ -17,6 +18,12 @@ export function useFinance() {
   const q = useFinanceQuery();
   const r = q.data;
   return r && r.ok ? r.data : null;
+}
+
+/** Dashboard, reports and budgets are EUR-only until multi-currency calculations exist. */
+export function useEuroFinance() {
+  const d = useFinance();
+  return d ? euroFinanceData(d) : null;
 }
 
 type Res = { ok: boolean; error?: string };

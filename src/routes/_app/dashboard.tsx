@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from "recharts";
 import { ArrowDownRight, ArrowUpRight, Wallet, Clock, PiggyBank, Plus } from "lucide-react";
-import { useFinance } from "@/hooks/use-finance";
+import { useEuroFinance } from "@/hooks/use-finance";
 import { MarketQuotes } from "@/components/app/MarketQuotes";
 import { PageHeader, Panel, Stat, Empty, StatusBadge, Amount } from "@/components/app/ui";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ export const Route = createFileRoute("/_app/dashboard")({
 });
 
 function Dashboard() {
-  const d = useFinance();
+  const d = useEuroFinance();
   const today = todayLisbon();
   const [month, setMonth] = useState(ym(today));
   const [account, setAccount] = useState("all");
@@ -47,6 +47,7 @@ function Dashboard() {
   return (
     <>
       <PageHeader title="Dashboard" subtitle={`Resumo de ${fmtMonth(month)}`} actions={<Button asChild><Link to="/nova"><Plus className="h-4 w-4" />Nova movimentação</Link></Button>} />
+      {d.hasOtherCurrencies && <p className="mb-4 rounded-xl border bg-muted p-3 text-sm text-muted-foreground">Apenas contas EUR entram nestes totais. As outras moedas servem para identificação, sem conversão.</p>}
       <MarketQuotes />
       <div className="mb-6 flex flex-wrap gap-2">
         <Select value={month} onValueChange={setMonth}><SelectTrigger className="w-40 bg-card"><SelectValue /></SelectTrigger><SelectContent>{yearOptions.map((m) => <SelectItem key={m} value={m}>{fmtMonth(m)}</SelectItem>)}</SelectContent></Select>
